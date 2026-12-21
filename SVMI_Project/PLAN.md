@@ -1,12 +1,18 @@
 # SVMI — Fix & Improve Plan
 
-Last updated: 2026-11-23 · Working branch: `svmi/v32-calendar-colors`
+Last updated: 2026-12-21 · Working branch: `svmi/v33-visitor-roster-report`
 
-**🚀 LIVE = version 30 (2026-10-07)** — same Web App URL; reports read the visit tables. (`main` = v29 until PR #27 is merged.)
-v30 = past years in reports (🐞 F7) · v29 = Input Portal weekly history (🐞 F5) · v28 = System Tools + Audit/Snapshots/Identity
-(🐞 F3 + F4) · v27 = D.4 Store Health live by Store ID · v26 = Store Insights speed · v25 = 🐞 F1 + F2.
-Rollback sources: `live-backup-20261007-pre-v30/` (= v29), `-pre-v29/` (= v28), `live-backup-20261006-pre-v28/` (= v27).
-**Next:** v31 (F8 edit/void) deploy → v32 (F9 business calendar + F10 colour pills, built on `svmi/v32-calendar-colors`) → then D.5 (Executive Summary / KPI by Store ID), Phase E.
+**🚀 LIVE = version 34 (2026-12-21)** — same Web App URL; reports read the visit tables.
+v34 = Executive Summary leaderboard follows the Admin visitor roster · v33 = KPI tab fix (blank
+roster row no longer breaks "Loading…"), removed-visitor history kept, KPI on the business
+calendar · v32 = F9 business calendar (P#W#) + F10 colour pills · v31 = F8 edit/void · v30 = past
+years in reports (🐞 F7) · v29 = Input Portal weekly history (🐞 F5) · v28 = System Tools +
+Audit/Snapshots/Identity (🐞 F3 + F4) · v27 = D.4 Store Health live by Store ID · v26 = Store
+Insights speed · v25 = 🐞 F1 + F2.
+Rollback sources: `live-backup-20261221-pre-v34/` (= v33), `live-backup-20261123-pre-v33/` (= v32),
+`live-backup-20261123-pre-v32/` (= v31), `live-backup-20261123-pre-v31/` (= v30),
+`live-backup-20261007-pre-v30/` (= v29), `-pre-v29/` (= v28), `live-backup-20261006-pre-v28/` (= v27).
+**Next:** D.5 (Executive Summary / KPI by Store ID beyond the leaderboard), Phase E.
 Rule for now: **functionality first.** Security is parked (except admin access).
 Live backups (`live-backup-*`) are the safe fallback — never edited.
 
@@ -343,6 +349,27 @@ history. Existing sheets: run **Rebuild KPI** once after deploy (JOSH comes back
 - Tests: `v32-calendar-colors.test.js` +12.
 Leo confirmed the v32 business calendar table (P1–P13, W53 in P13) on 2026-11-23.
 
+### v34 — Executive Summary leaderboard follows the Admin visitor roster (2026-12-21)
+The Visitor Leaderboard (YTD) card on Reports → Executive Summary used to be built only from
+visit history — `_aggregateVisitors()` on the year's rows — cut to the top 12. A visitor added
+to Admin → Configuration → Visitors but with no visits yet simply never appeared; a visitor
+removed/deactivated from that roster dropped off the list entirely once their row count no
+longer made the top 12, with no sign they ever existed.
+- `_activeVisitorNames_()` (`SVMKPI_REPORTS.gs`) reads CONFIG_VISITORS (`cfg_getConfiguration`)
+  and resolves each visitor active/not-active as of today; returns `null` if the config service
+  isn't available, so the leaderboard then falls back to visit-history-only (old behaviour).
+- `_leaderboardWithRoster_(counted, roster)` adds every **active** roster name missing from
+  `counted` at 0 visits, flags every row `active: true/false`, sorts by visits desc, then active
+  before not-active, then A→Z — and the **12-row cut is removed** (every visitor is listed now).
+- `SVMI_PORTAL.html`: a row with `active === false` renders greyed (55% opacity) with a
+  **NOT ACTIVE** tag beside the name; otherwise unchanged.
+- An inactive visitor only appears if they have visit history already (counted); an inactive
+  roster entry with 0 visits and no history is not added (nothing to show).
+- Tests: `tests/v33-visitor-roster-report.test.js` (new file, 12 checks) — kept its original
+  filename from the branch (`svmi/v33-visitor-roster-report`); the change itself deployed as
+  **v34**, since v33 was already taken live by the KPI/business-calendar fix above before this
+  branch was built. No other report (KPI, Store Health, Unvisited) was touched.
+
 ### Decisions needed from Leo
 
 | # | Question | Recommendation |
@@ -461,6 +488,6 @@ Known gaps (not configurable yet):
 
 ## Tests
 
-40 files, all passing (`node tests/<file>.test.js`) — v25 added `tests/v25-fixes.test.js` (60), v26/27 `tests/v26-speed.test.js` (24), v28 `tests/v28-tools-audit.test.js` (35), v29 `tests/v29-week-history.test.js` (32), v30 `tests/v30-past-years.test.js` (26), v31 `tests/v31-visit-edit.test.js` (49), v32 `tests/v32-calendar-colors.test.js` (58).
+41 files, all passing (`node tests/<file>.test.js`) — v25 added `tests/v25-fixes.test.js` (60), v26/27 `tests/v26-speed.test.js` (24), v28 `tests/v28-tools-audit.test.js` (35), v29 `tests/v29-week-history.test.js` (32), v30 `tests/v30-past-years.test.js` (26), v31 `tests/v31-visit-edit.test.js` (49), v32 `tests/v32-calendar-colors.test.js` (70; +12 for v33's KPI business-calendar work, folded into the same file), v33's KPI/roster-history fix grew `tests/kpi-roster-history.test.js` to 17 (no new file), v34 added `tests/v33-visitor-roster-report.test.js` (12 — kept its branch-era filename).
 `store-name-matching-ui.test.js` clicks through the real `SVMI_PORTAL.html` with the real `.gs` code
 behind it (Playwright); the other portal tests use the demo page.
