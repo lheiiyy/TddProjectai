@@ -1,12 +1,21 @@
 # SVMI — Fix & Improve Plan
 
-Last updated: 2026-11-23 · Working branch: `svmi/v32-calendar-colors`
+Last updated: 2026-12-21 · Working branch: `svmi/v35-admin-idle-loading`
 
-**🚀 LIVE = version 30 (2026-10-07)** — same Web App URL; reports read the visit tables. (`main` = v29 until PR #27 is merged.)
-v30 = past years in reports (🐞 F7) · v29 = Input Portal weekly history (🐞 F5) · v28 = System Tools + Audit/Snapshots/Identity
-(🐞 F3 + F4) · v27 = D.4 Store Health live by Store ID · v26 = Store Insights speed · v25 = 🐞 F1 + F2.
-Rollback sources: `live-backup-20261007-pre-v30/` (= v29), `-pre-v29/` (= v28), `live-backup-20261006-pre-v28/` (= v27).
-**Next:** v31 (F8 edit/void) deploy → v32 (F9 business calendar + F10 colour pills, built on `svmi/v32-calendar-colors`) → then D.5 (Executive Summary / KPI by Store ID), Phase E.
+**🚀 LIVE = version 35 (2026-12-21)** — same Web App URL; reports read the visit tables.
+v35 = Admin Configuration right pane shows a pick-an-item prompt instead of an idle "Loading…"
+spinner · v34 = Executive Summary leaderboard follows the Admin visitor roster · v33 = KPI tab fix
+(blank roster row no longer breaks "Loading…"), removed-visitor history kept, KPI on the business
+calendar · v32 = F9 business calendar (P#W#) + F10 colour pills · v31 = F8 edit/void · v30 = past
+years in reports (🐞 F7) · v29 = Input Portal weekly history (🐞 F5) · v28 = System Tools +
+Audit/Snapshots/Identity (🐞 F3 + F4) · v27 = D.4 Store Health live by Store ID · v26 = Store
+Insights speed · v25 = 🐞 F1 + F2.
+Rollback sources: `live-backup-20261221-pre-v35/` (= v34), `live-backup-20261221-pre-v34/` (= v33),
+`live-backup-20261123-pre-v33/` (= v32), `live-backup-20261123-pre-v32/` (= v31),
+`live-backup-20261123-pre-v31/` (= v30), `live-backup-20261007-pre-v30/` (= v29), `-pre-v29/` (= v28),
+`live-backup-20261006-pre-v28/` (= v27).
+**Next:** D.5 (Executive Summary / KPI by Store ID beyond the leaderboard), Phase E. `admin_listAllStores`
+speed (see "v35" section below) is measured but deliberately not fixed yet.
 Rule for now: **functionality first.** Security is parked (except admin access).
 Live backups (`live-backup-*`) are the safe fallback — never edited.
 
@@ -343,6 +352,68 @@ history. Existing sheets: run **Rebuild KPI** once after deploy (JOSH comes back
 - Tests: `v32-calendar-colors.test.js` +12.
 Leo confirmed the v32 business calendar table (P1–P13, W53 in P13) on 2026-11-23.
 
+### v34 — Executive Summary leaderboard follows the Admin visitor roster (2026-12-21)
+The Visitor Leaderboard (YTD) card on Reports → Executive Summary used to be built only from
+visit history — `_aggregateVisitors()` on the year's rows — cut to the top 12. A visitor added
+to Admin → Configuration → Visitors but with no visits yet simply never appeared; a visitor
+removed/deactivated from that roster dropped off the list entirely once their row count no
+longer made the top 12, with no sign they ever existed.
+- `_activeVisitorNames_()` (`SVMKPI_REPORTS.gs`) reads CONFIG_VISITORS (`cfg_getConfiguration`)
+  and resolves each visitor active/not-active as of today; returns `null` if the config service
+  isn't available, so the leaderboard then falls back to visit-history-only (old behaviour).
+- `_leaderboardWithRoster_(counted, roster)` adds every **active** roster name missing from
+  `counted` at 0 visits, flags every row `active: true/false`, sorts by visits desc, then active
+  before not-active, then A→Z — and the **12-row cut is removed** (every visitor is listed now).
+- `SVMI_PORTAL.html`: a row with `active === false` renders greyed (55% opacity) with a
+  **NOT ACTIVE** tag beside the name; otherwise unchanged.
+- An inactive visitor only appears if they have visit history already (counted); an inactive
+  roster entry with 0 visits and no history is not added (nothing to show).
+- Tests: `tests/v33-visitor-roster-report.test.js` (new file, 12 checks) — kept its original
+  filename from the branch (`svmi/v33-visitor-roster-report`); the change itself deployed as
+  **v34**, since v33 was already taken live by the KPI/business-calendar fix above before this
+  branch was built. No other report (KPI, Store Health, Unvisited) was touched.
+
+### v35 — Admin Configuration idle-detail fix + admin_listAllStores timing (2026-12-21)
+Bug: `loadAdminArea()` (`SVMI_PORTAL.html`) put the Admin → Configuration right pane on a
+"Loading…" spinner the moment any area was opened — but only RISK (auto-selects its one entity)
+and SYSTEM (writes its own note) ever replaced it. For STORES/VISITORS/PURPOSES/COMPLIANCE/KPI,
+once the entity list arrived with nothing picked yet (or an empty list, e.g. a fresh KPI area),
+the spinner just sat there forever, looking stuck.
+- Fix: that one line in `loadAdminArea()` now sets the pane to a plain
+  `<div class="admin-note">Pick an item on the left to view or edit it, or click + New to add
+  one.</div>` instead of a spinner. The entity-list pane keeps its own spinner; RISK/SYSTEM/an
+  error (`adminShowError`) still overwrite this pane exactly as before — no other call site
+  changed. Test: `tests/v35-admin-idle-loading.test.js` (new, 5 checks) — static-structure check
+  against the real `SVMI_PORTAL.html` (no spinner HTML left in `loadAdminArea()`'s body, the new
+  prompt text present, the list pane's spinner untouched, both failure-path `adminShowError` calls
+  still present).
+
+**admin_listAllStores timing (measured, not changed — Leo reported 5–10 s on live):**
+Benchmarked the real `admin_listAllStores()`/`cfg_resolveAllAsOf()` path (Apps Script code, Node
+`vm` sandbox, same pattern as `tests/admin-api.test.js`) against synthetic `CONFIG_STORES` rosters
+at several sizes, since there is no way to read live's actual Apps Script Executions log from this
+environment:
+
+| Synthetic store count | In-sandbox wall time | Full `CONFIG_STORES` sheet reads |
+|---|---|---|
+| 221 (D-035's real live count at the time) | 9 ms | 1 |
+| 600 (PLAN's own "~600 stores" estimate) | 10 ms | 1 |
+| 1,000 | 16 ms | 1 |
+| 2,000 | 28 ms | 1 |
+
+`admin_listAllStores()` already calls the batched `cfg_resolveAllAsOf()` (the v25 fix noted in its
+own comment: "one CONFIG_STORES read for every store (was one read per store)") — confirmed by the
+read counter above: exactly **one** full-sheet read regardless of store count, O(n) not O(n²).
+So the function's own algorithm is not the bottleneck; these synthetic numbers (sub-30ms even at
+2,000 stores) are nowhere near the 5–10s Leo sees live. The likely real cause, consistent with
+F0's own live measurements elsewhere in this file ("trivial calls take ~1.5–3s… per-call overhead
+is a big share of the wait"): `loadAdminArea()` makes it worse by calling `admin_getAreaSchema`
+and *then*, only in that callback, `admin_listAllStores` — two serial Apps Script round-trips
+instead of one, each paying live's per-call network/runtime overhead on top of whatever
+`admin_listAllStores` itself actually costs server-side on the real ~600-row sheet. **Not fixed
+this pass, per instruction** — a real fix would need live Execution-log timing (not a synthetic
+sandbox) to confirm where the real 5–10s actually goes before changing anything.
+
 ### Decisions needed from Leo
 
 | # | Question | Recommendation |
@@ -461,6 +532,6 @@ Known gaps (not configurable yet):
 
 ## Tests
 
-40 files, all passing (`node tests/<file>.test.js`) — v25 added `tests/v25-fixes.test.js` (60), v26/27 `tests/v26-speed.test.js` (24), v28 `tests/v28-tools-audit.test.js` (35), v29 `tests/v29-week-history.test.js` (32), v30 `tests/v30-past-years.test.js` (26), v31 `tests/v31-visit-edit.test.js` (49), v32 `tests/v32-calendar-colors.test.js` (58).
+42 files, all passing (`node tests/<file>.test.js`) — v25 added `tests/v25-fixes.test.js` (60), v26/27 `tests/v26-speed.test.js` (24), v28 `tests/v28-tools-audit.test.js` (35), v29 `tests/v29-week-history.test.js` (32), v30 `tests/v30-past-years.test.js` (26), v31 `tests/v31-visit-edit.test.js` (49), v32 `tests/v32-calendar-colors.test.js` (70; +12 for v33's KPI business-calendar work, folded into the same file), v33's KPI/roster-history fix grew `tests/kpi-roster-history.test.js` to 17 (no new file), v34 added `tests/v33-visitor-roster-report.test.js` (12 — kept its branch-era filename), v35 added `tests/v35-admin-idle-loading.test.js` (5). Full-suite total: 2171 assertions, 0 failures.
 `store-name-matching-ui.test.js` clicks through the real `SVMI_PORTAL.html` with the real `.gs` code
 behind it (Playwright); the other portal tests use the demo page.

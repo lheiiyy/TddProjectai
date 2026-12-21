@@ -3245,7 +3245,12 @@ function renderExecutiveSummaryReport(data) {
         + '</tbody></table></div>')
     + repCard('Visitor Leaderboard (YTD)',
         '<div class="tbl-scroll"><table class="data-tbl"><thead><tr><th class="c">#</th><th>Visitor</th><th class="c">Visits</th></tr></thead><tbody>'
-        + data.leaderboard.map(function(r){ return '<tr><td class="c">' + esc(r.rank) + '</td><td>' + esc(r.name) + '</td><td class="c">' + esc(r.visits) + '</td></tr>'; }).join('')
+        + data.leaderboard.map(function(r){
+            // v33: a visitor who is no longer active stays listed, greyed with a tag.
+            var off = r.active === false;
+            return '<tr' + (off ? ' style="opacity:.55"' : '') + '><td class="c">' + esc(r.rank) + '</td><td>' + esc(r.name)
+              + (off ? ' <span style="font-size:9px;font-weight:700;letter-spacing:.4px;padding:1px 5px;border:1px solid currentColor;border-radius:8px;margin-left:4px">NOT ACTIVE</span>' : '')
+              + '</td><td class="c">' + esc(r.visits) + '</td></tr>'; }).join('')
         + '</tbody></table></div>')
     + '</div>';
 
@@ -4612,7 +4617,11 @@ function loadAdminArea(area) {
   document.getElementById('adminEntityHdr').textContent = ADMIN_AREAS.filter(function(a){ return a.key === area; })[0].label;
   document.getElementById('adminAreaNote').textContent = ADMIN_AREA_NOTES[area] || '';
   document.getElementById('adminNewEntityBtn').hidden = (area === 'RISK' || area === 'SYSTEM');
-  document.getElementById('adminDetailCol').innerHTML = '<div class="state-msg"><div class="spinner"></div><div class="title">Loading…</div></div>';
+  // v35: the right pane used to show a "Loading…" spinner until the list
+  // finished AND an item was picked — with nothing picked (or an empty list,
+  // e.g. KPI) it looked stuck forever. Show a plain prompt instead; the list
+  // pane keeps its own spinner, and RISK/SYSTEM/errors overwrite this pane.
+  document.getElementById('adminDetailCol').innerHTML = '<div class="admin-note">Pick an item on the left to view or edit it, or click + New to add one.</div>';
   document.getElementById('adminEntityList').innerHTML = '<div class="state-msg" style="padding:10px 0"><div class="spinner"></div></div>';
 
   // Bug (found auditing the Admin Configuration loading path for every
