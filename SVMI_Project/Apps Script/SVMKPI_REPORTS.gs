@@ -78,7 +78,7 @@
  *   purpose: {name:string, count:string, pct:string}[],
  *   purposeTotal: {count:string, pct:string},
  *   topStores: {rank:string, name:string, visits:string}[],
- *   leaderboard: {rank:string, name:string, visits:string}[],
+ *   leaderboard: {rank:string, name:string, visits:string, active:boolean}[],
  *   brandPerformance: {brand:string, total:string, pct:string, peakMonth:string, peakCount:string}[],
  *   brandTotal: {total:string, pct:string, peakMonth:string, peakCount:string},
  *   records: {timestamp:string, date:string, store:string, brand:string, region:string, visitor:string[], purpose:string, additionalPurpose:boolean}[]
@@ -165,9 +165,15 @@ function _getExecutiveSummaryReport_impl(year) {
   // records (never SETTINGS!F, unlike the sheet-formula version), via the
   // same _aggregateVisitors() rule every other visitor count in this app
   // already uses (Bible §3.4/§6.4).
-  const leaderboard = _aggregateVisitors(idx.map(i => data.rawVisitors[i]))
-    .slice(0, 12)
-    .map((r, i) => ({ rank: String(i + 1), name: r.name, visits: String(r.total) }));
+  // v33: also lists every visitor on the Admin roster (CONFIG_VISITORS) —
+  // a new visitor shows up straight away with 0 visits instead of waiting
+  // for a first visit — and no longer cuts the list at 12. Someone who has
+  // visits but is no longer active (removed/deactivated) stays, flagged
+  // active:false so the page can grey them and tag NOT ACTIVE.
+  const leaderboard = _leaderboardWithRoster_(
+    _aggregateVisitors(idx.map(i => data.rawVisitors[i])),
+    _activeVisitorNames_()
+  ).map((r, i) => ({ rank: String(i + 1), name: r.name, visits: String(r.total), active: r.active }));
 
   // ── Brand Performance ────────────────────────────────────────
   const brandPerformance = APPROVED_BRANDS.map(brand => {
@@ -431,4 +437,52 @@ function getExecutiveSummaryReport() {
   const t0 = Date.now();
   try { return _getExecutiveSummaryReport_impl.apply(this, arguments); }
   finally { if (typeof _perfLog === 'function') _perfLog('getExecutiveSummaryReport', t0); }
+}
+
+
+// ── v33: visitor roster for the Executive Summary leaderboard ─────────────
+
+/**
+ * _activeVisitorNames_()
+ * Every visitor known to Admin → Configuration → Visitors, as
+ * { NAME: true if active today, false if known but not active }.
+ * Returns null when the config service isn't available (older sandboxes),
+ * so the leaderboard falls back to visit history only.
+ */
+function _activeVisitorNames_() {
+  try {
+    if (typeof cfg_getConfiguration !== 'function' || typeof _cfg_resolveAsOf !== 'function'
+        || typeof CFG_AREA === 'undefined') return null;
+    const today = _cfg_today();
+    const byEntity = {};
+    cfg_getConfiguration(CFG_AREA.VISITORS).forEach(v => {
+      (byEntity[v.entityId] || (byEntity[v.entityId] = [])).push(v);
+    });
+    const out = {};
+    Object.keys(byEntity).forEach(id => { out[id] = !!_cfg_resolveAsOf(byEntity[id], today); });
+    return out;
+  } catch (e) {
+    if (typeof logError === 'function') logError('_activeVisitorNames_', e);
+    return null;
+  }
+}
+
+/**
+ * _leaderboardWithRoster_(counted, roster)
+ * counted = _aggregateVisitors() output ({name,total}[]); roster = the map
+ * above, or null. Adds roster members with 0 visits, flags active/not
+ * active, sorts by visits (high→low), then active before not active, then A→Z.
+ * With no roster, every counted name is treated as active (old behaviour).
+ * @returns {{name:string, total:number, active:boolean}[]}
+ */
+function _leaderboardWithRoster_(counted, roster) {
+  const rows = {};
+  counted.forEach(r => { rows[r.name] = { name: r.name, total: r.total, active: roster ? roster[r.name] === true : true }; });
+  if (roster) {
+    Object.keys(roster).forEach(name => {
+      if (!rows[name] && roster[name]) rows[name] = { name: name, total: 0, active: true };
+    });
+  }
+  return Object.keys(rows).map(k => rows[k]).sort((a, b) =>
+    (b.total - a.total) || ((b.active ? 1 : 0) - (a.active ? 1 : 0)) || (a.name < b.name ? -1 : 1));
 }
